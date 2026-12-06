@@ -31,4 +31,4 @@ def parse_dsn(value: str) -> Dsn:
     if not re.fullmatch("[0-9]+", project):
         raise ValueError("it must end with the project ID, a number")
     host = url.netloc.rpartition("@")[2]
-    return Dsn(key, f"{url.scheme}://{host}{prefix}/ingest/v1/{project}/envelope")
+    return Dsn(key, f"{url.scheme}://{host}{prefix}/api/ingest/v1/{project}/envelope")
