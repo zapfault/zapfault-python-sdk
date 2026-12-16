@@ -16,6 +16,12 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.urls]
+Homepage = "https://zapfault.malevolent.in"
+Documentation = "https://zapfault.malevolent.in/docs/python"
+Source = "https://github.com/zapfault/zapfault-python-sdk"
+Issues = "https://github.com/zapfault/zapfault-python-sdk/issues"
+
 [tool.hatch.version]
 path = "src/zapfault/_version.py"
 

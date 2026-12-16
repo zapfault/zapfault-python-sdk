@@ -1,6 +1,6 @@
 # zapfault
 
-Error tracking for Python apps. Sends events to [Zapfault](https://zapfault.com).
+Error tracking for Python apps. Sends events to [Zapfault](https://zapfault.malevolent.in).
 Python 3.9+, no dependencies.
 
 ```sh
@@ -15,7 +15,7 @@ project's setup page in Zapfault.
 ```python
 import zapfault
 
-zapfault.init(dsn="https://<public_key>@ingest.zapfault.com/<project_id>")
+zapfault.init(dsn="https://<public_key>@your-server.com/<project_id>")
 ```
 
 From then on, an exception nobody catches is reported, in the main thread or
