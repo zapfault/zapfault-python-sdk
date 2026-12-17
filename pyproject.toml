@@ -9,9 +9,21 @@ description = "Error tracking for Python apps, sent to Zapfault"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
+keywords = ["zapfault", "error-tracking", "error-monitoring", "exceptions", "self-hosted", "django", "flask", "fastapi"]
 dependencies = []
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Framework :: Django",
+    "Framework :: Flask",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Topic :: System :: Monitoring",
+    "Topic :: Software Development :: Bug Tracking",
     "Operating System :: OS Independent",
     "Typing :: Typed",
 ]

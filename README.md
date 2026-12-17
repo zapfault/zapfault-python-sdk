@@ -1,7 +1,13 @@
 # zapfault
 
+[![PyPI](https://img.shields.io/pypi/v/zapfault)](https://pypi.org/project/zapfault/)
+
 Error tracking for Python apps. Sends events to [Zapfault](https://zapfault.malevolent.in).
 Python 3.9+, no dependencies.
+
+[Docs](https://zapfault.malevolent.in/docs/python) ·
+[Host Zapfault yourself](https://zapfault.malevolent.in/docs/self-hosting) ·
+[Issues](https://github.com/zapfault/zapfault-python-sdk/issues)
 
 ```sh
 pip install zapfault
