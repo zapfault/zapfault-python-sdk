@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/zapfault)](https://pypi.org/project/zapfault/)
 
-Error tracking for Python apps. Sends events to [Zapfault](https://zapfault.malevolent.in).
+Error tracking and logs for Python apps. Sends events to [Zapfault](https://zapfault.malevolent.in).
 Python 3.9+, no dependencies.
 
 [Docs](https://zapfault.malevolent.in/docs/python) ·
@@ -93,6 +93,37 @@ with zapfault.scope():
 Each thread and each asyncio task sees its own data inside a `scope()` block,
 so concurrent work never mixes. In a web app, every request needs its own
 block: the framework integrations below open one per request for you.
+
+## Logs
+
+Logs are off by default. Turn them on in `init`:
+
+```python
+zapfault.init(enable_logs=True)
+```
+
+Send log lines with searchable fields. Nested dicts become dotted keys
+(`cart.items`) and lists are sent as JSON text:
+
+```python
+zapfault.logger.info("Order paid", order_id=7, cart={"items": 3})
+zapfault.logger.warn("Payment provider is slow", provider="stripe")
+```
+
+The levels are `trace`, `debug`, `info`, `warn`, `error` and `fatal`. Each line
+also carries your tags and the user's `id`, `email` and `username`.
+
+Records from Python's `logging` are sent as logs too, from `INFO` up (set
+`logging_level` to change it), as far as your logging level lets them through.
+Fields passed with `extra={...}` become searchable fields.
+
+Every request in Flask, Django and FastAPI, and every `scope()` block, has its
+own trace ID. Its log lines and its errors share it, so an error shows the
+lines its request logged. A `scope()` inside a request keeps the request's
+trace ID.
+
+Lines are sent together from the background thread, every 5 seconds or once
+100 are waiting, and when the program exits or you call `flush()`.
 
 ## Flask
 
@@ -203,6 +234,9 @@ over the environment variable.
 | `tags` | | Tags sent with every event, like `{"region": "eu"}` |
 | `max_breadcrumbs` | | `100`: breadcrumbs kept for the next error (0 to 100) |
 | `logging_breadcrumbs` | | `True`: log records at `INFO` and above become breadcrumbs |
+| `enable_logs` | | `False`: `True` sends `zapfault.logger` lines and `logging` records as logs |
+| `logging_level` | | `logging.INFO`: the lowest `logging` level sent as logs |
+| `before_send_log` | | Called with each log line before it is sent; return it, changed or not, or `None` to drop it. If it raises, the line is dropped. |
 | `disabled_integrations` | | Integrations to leave off: `"flask"`, `"django"`, `"fastapi"` |
 | `before_send` | | Called with each event and a hint before it is sent; return the event, changed or not, or `None` to drop it. `hint["original_exception"]` is the exception itself. If it raises, the event is dropped. |
 
@@ -233,8 +267,8 @@ zapfault.init(sample_rate=0.5, before_send=before_send)
 zapfault.capture_message("Payment provider is slow", level="warn")  # mypy: "warn" is not a Level
 ```
 
-`Event`, `Hint`, `User`, `Breadcrumb` and `Request` are `TypedDict`s; `Level`,
-`BreadcrumbType` and `Integration` are the allowed strings.
+`Event`, `Hint`, `User`, `Breadcrumb`, `Request` and `Log` are `TypedDict`s;
+`Level`, `LogLevel`, `BreadcrumbType` and `Integration` are the allowed strings.
 
 ## Functions
 
@@ -243,7 +277,7 @@ zapfault.capture_message("Payment provider is slow", level="warn")  # mypy: "war
 | `init(dsn=None, *, options…)` | Turns the SDK on. Calling it again replaces the earlier setup. |
 | `capture_exception(error=None)` | Sends an exception; without one, the exception being handled in the current `except` block. Returns the event ID. |
 | `capture_message(message, level="info")` | Sends a message. `level` is `fatal`, `error`, `warning`, `info` or `debug`. Returns the event ID. |
-| `flush(timeout=2.0)` | Waits until everything captured so far is sent. Use it before a short script or a serverless function ends. |
+| `flush(timeout=2.0)` | Waits until everything captured or logged so far is sent. Use it before a short script or a serverless function ends. |
 | `close(timeout=2.0)` | Flushes, then turns the SDK off. |
 | `is_enabled()` | Whether the SDK is on. |
 | `set_user(user)` | Who was affected: `id`, `email`, `username`, `ip_address`, `attributes`. `None` clears it. |
@@ -251,3 +285,4 @@ zapfault.capture_message("Payment provider is slow", level="warn")  # mypy: "war
 | `set_context(name, value)` | A dict shown on the event. `None` removes it. |
 | `add_breadcrumb(message=None, category=None, level="info", data=None, type="default")` | Records a step that led up to an error. |
 | `scope()` | A `with` block: what the functions above set inside it stays inside it. |
+| `logger.trace/debug/info/warn/error/fatal(message, **attributes)` | Sends a log line. |

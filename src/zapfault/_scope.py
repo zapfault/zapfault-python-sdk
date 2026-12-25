@@ -4,7 +4,11 @@ tags, structured contexts, and the breadcrumbs that led up to it.
 One scope is active at a time in each thread and asyncio task (a ContextVar);
 until something opens another, that is the process-wide scope. scope() works
 on a copy of the active one, so nothing set inside it leaks out. Integrations
-open such a copy for every request, which keeps requests apart."""
+open such a copy for every request, which keeps requests apart.
+
+Each scope has a trace_id that its logs and errors carry, so an error can
+show the log lines of the request that failed. A request or scope() block
+starts a new one; a scope() block inside a request keeps the request's."""
 
 from __future__ import annotations
 
@@ -12,6 +16,7 @@ import contextvars
 import math
 import re
 import threading
+import uuid
 from collections import deque
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -43,6 +48,7 @@ class Scope:
         # request this way, so requests without errors read nothing.
         self._processors: list[Callable[[Event], None]] = []
         self.in_request = False  # set on the scope an integration opens for a request
+        self.trace_id = uuid.uuid4().hex
 
     def copy(self, breadcrumbs: bool = True) -> Scope:
         new = Scope(self._breadcrumbs.maxlen or 100)
@@ -52,6 +58,7 @@ class Scope:
                 new._breadcrumbs.extend(self._breadcrumbs)
         new._processors = list(self._processors)
         new.in_request = self.in_request
+        new.trace_id = self.trace_id
         return new
 
     def set_user(self, user: User | None) -> None:
@@ -129,6 +136,15 @@ class Scope:
             crumb["data"] = json_safe(data)
         self._breadcrumbs.append(crumb)  # a full deque drops the oldest
 
+    def log_attributes(self) -> dict[str, Any]:
+        """The tags and who the user is, for a log line."""
+        with self._lock:
+            out: dict[str, Any] = dict(self._tags)
+            for key in ("id", "email", "username"):
+                if key in self._user:
+                    out["user." + key] = self._user[key]
+        return out
+
     def add_processor(self, processor: Callable[[Event], None]) -> None:
         """processor(item) runs when an event is sent, after the scope's data is in."""
         self._processors.append(processor)
@@ -144,6 +160,7 @@ class Scope:
                 item["contexts"] = dict(self._contexts)
             if self._breadcrumbs:
                 item["breadcrumbs"] = list(self._breadcrumbs)
+            item["trace_id"] = self.trace_id
         for processor in self._processors:
             try:
                 processor(item)
@@ -178,6 +195,8 @@ def fork(breadcrumbs: bool = True) -> Iterator[Scope]:
     only caught (or not) after the block ends. A request starts without the
     breadcrumbs logged outside it, such as other requests' access log lines."""
     scope = current().copy(breadcrumbs)
+    if not scope.in_request:
+        scope.trace_id = uuid.uuid4().hex
     token = _active.set(scope)
     try:
         yield scope

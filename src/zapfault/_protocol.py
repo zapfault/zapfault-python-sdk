@@ -7,6 +7,7 @@ from typing import Any, Callable, Literal, Optional, TypedDict, Union
 Level = Literal["fatal", "error", "warning", "info", "debug"]
 BreadcrumbType = Literal["default", "http", "navigation", "ui", "query", "log"]
 Integration = Literal["flask", "django", "fastapi"]
+LogLevel = Literal["trace", "debug", "info", "warn", "error", "fatal"]
 
 
 class Frame(TypedDict, total=False):
@@ -109,6 +110,8 @@ class Event(_EventRequired, total=False):
     route: str
     """The route or job being handled, as written: "GET /orders/<int:order_id>"."""
     request: Request
+    trace_id: str
+    """The request or scope() block the error happened in; its logs carry the same one."""
     _meta: dict[str, Any]
 
 
@@ -120,6 +123,27 @@ class Hint(TypedDict):
 
 
 BeforeSend = Callable[[Event, Hint], Optional[Event]]
+
+
+class _LogRequired(TypedDict):
+    type: Literal["log"]
+    timestamp: str
+    level: LogLevel
+    message: str
+
+
+class Log(_LogRequired, total=False):
+    """One log line, as before_send_log sees it."""
+
+    template: str
+    """The message before its arguments were filled in: "User %s logged in"."""
+    logger: str
+    attributes: dict[str, Union[str, int, float, bool]]
+    trace_id: str
+    _meta: dict[str, Any]
+
+
+BeforeSendLog = Callable[[Log], Optional[Log]]
 
 
 class Resource(TypedDict, total=False):
@@ -136,4 +160,4 @@ class Envelope(TypedDict, total=False):
     sent_at: str
     sdk: dict[str, str]
     resource: Resource
-    items: list[Event]
+    items: list[Union[Event, Log]]

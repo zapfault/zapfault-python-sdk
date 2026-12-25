@@ -1,5 +1,6 @@
-"""Zapfault error tracking. Call zapfault.init(dsn=...) once when the app starts."""
+"""Zapfault error tracking and logs. Call zapfault.init(dsn=...) once when the app starts."""
 
+from . import logger
 from ._api import (
     add_breadcrumb,
     capture_exception,
@@ -14,7 +15,7 @@ from ._api import (
     set_tags,
     set_user,
 )
-from ._protocol import Breadcrumb, BreadcrumbType, Event, Hint, Integration, Level, Request, User
+from ._protocol import Breadcrumb, BreadcrumbType, Event, Hint, Integration, Level, Log, LogLevel, Request, User
 from ._version import __version__
 
 __all__ = [
@@ -24,6 +25,8 @@ __all__ = [
     "Hint",
     "Integration",
     "Level",
+    "Log",
+    "LogLevel",
     "Request",
     "User",
     "__version__",
@@ -34,6 +37,7 @@ __all__ = [
     "flush",
     "init",
     "is_enabled",
+    "logger",
     "scope",
     "set_context",
     "set_tag",

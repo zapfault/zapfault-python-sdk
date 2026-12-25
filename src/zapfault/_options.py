@@ -3,11 +3,12 @@ variable, then the default."""
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any, Callable, TypeVar
 
 from ._debug import warn_once
-from ._protocol import BeforeSend
+from ._protocol import BeforeSend, BeforeSendLog
 
 T = TypeVar("T")
 
@@ -45,6 +46,9 @@ class Options:
         self.tags: dict[str, Any] = _get(args, "tags", dict, {}, env=False)
         self.max_breadcrumbs: int = _get(args, "max_breadcrumbs", _breadcrumbs, 100, env=False)
         self.logging_breadcrumbs: bool = _get(args, "logging_breadcrumbs", _bool, True, env=False)
+        self.enable_logs: bool = _get(args, "enable_logs", _bool, False, env=False)
+        self.logging_level: int = _get(args, "logging_level", _level, logging.INFO, env=False)
+        self.before_send_log: BeforeSendLog | None = _get(args, "before_send_log", _callable, None, env=False)
         self.disabled_integrations: tuple[str, ...] = _get(args, "disabled_integrations", _names, (), env=False)
 
 
@@ -116,6 +120,18 @@ def _breadcrumbs(value: Any) -> int:
     if not 0 <= count <= 100:
         raise ValueError
     return count
+
+
+def _level(value: Any) -> int:
+    """logging.INFO, 20 or "INFO"."""
+    if isinstance(value, bool):
+        raise TypeError
+    if isinstance(value, int):
+        return value
+    level = logging.getLevelName(str(value).upper())
+    if not isinstance(level, int):
+        raise ValueError
+    return level
 
 
 def _names(value: Any) -> tuple[str, ...]:

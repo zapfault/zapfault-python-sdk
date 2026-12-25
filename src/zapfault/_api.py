@@ -16,7 +16,7 @@ from . import _debug, _hooks, _logging, _scope
 from ._client import Client
 from ._dsn import parse_dsn
 from ._options import Options
-from ._protocol import BeforeSend, BreadcrumbType, Integration, Level, User
+from ._protocol import BeforeSend, BeforeSendLog, BreadcrumbType, Integration, Level, LogLevel, User
 from ._scope import Scope
 
 _client: Client | None = None
@@ -43,6 +43,9 @@ def init(
     tags: Mapping[str, str | int | float | bool] | None = None,
     max_breadcrumbs: int | None = None,
     logging_breadcrumbs: bool | None = None,
+    enable_logs: bool | None = None,
+    logging_level: int | str | None = None,
+    before_send_log: BeforeSendLog | None = None,
     disabled_integrations: Sequence[Integration] | None = None,
 ) -> None:
     """Turns the SDK on; calling it again replaces the earlier setup. An option
@@ -67,6 +70,11 @@ def init(
     tags: tags sent with every event, like {"region": "eu"}.
     max_breadcrumbs: breadcrumbs kept for the next error, 0 to 100, default 100.
     logging_breadcrumbs: log records at INFO and above become breadcrumbs, default True.
+    enable_logs: send zapfault.logger lines, and log records at logging_level
+        and above, as logs, default False.
+    logging_level: the lowest log record level sent as logs, default logging.INFO.
+    before_send_log: called with each log line before it is sent; return it
+        (changed or not), or None to drop it. If it raises, the line is dropped.
     disabled_integrations: integrations to leave off, like ["flask"].
     """
     global _client, _installed
@@ -90,6 +98,9 @@ def init(
                 "tags": tags,
                 "max_breadcrumbs": max_breadcrumbs,
                 "logging_breadcrumbs": logging_breadcrumbs,
+                "enable_logs": enable_logs,
+                "logging_level": logging_level,
+                "before_send_log": before_send_log,
                 "disabled_integrations": disabled_integrations,
             }
         )
@@ -104,7 +115,7 @@ def init(
             if not _installed:
                 atexit.register(_at_exit)
                 _hooks.install(_capture_unhandled)
-                _logging.install(_log_breadcrumb)
+                _logging.install(_on_record)
                 _installed = True
             from . import integrations  # imports _api itself, so not at the top
 
@@ -141,6 +152,18 @@ def capture_exception(error: BaseException | None = None) -> str | None:
     except Exception as e:
         _debug.debug(f"capture_exception failed: {e!r}")
         return None
+
+
+def log(level: LogLevel, message: str, attributes: Mapping[str, Any]) -> None:
+    """zapfault.logger's functions call this."""
+    client = _client
+    if client is None or not client.options.enable_logs:
+        return
+    try:
+        with _logging.muted():
+            client.capture_log(level, str(message), attributes)
+    except Exception as e:
+        _debug.debug(f"logger.{level} failed: {e!r}")
 
 
 def set_user(user: User | None) -> None:
@@ -261,16 +284,27 @@ def _on_scope(name: str, change: Callable[[Scope], None]) -> None:
         _debug.debug(f"{name} failed: {e!r}")
 
 
-def _log_breadcrumb(record: logging.LogRecord) -> None:
+def _on_record(record: logging.LogRecord) -> None:
     client = _client
-    if client is None or not client.options.logging_breadcrumbs or record.levelno < logging.INFO:
+    if client is None or record.name == "zapfault" or record.name.startswith("zapfault."):
+        return
+    options = client.options
+    breadcrumb = options.logging_breadcrumbs and record.levelno >= logging.INFO
+    send = options.enable_logs and record.levelno >= options.logging_level
+    if not (breadcrumb or send):
         return
     try:
-        _scope.current().add_breadcrumb(
-            message=record.getMessage(), category=record.name, level=_logging.level(record.levelno), type="log"
-        )
+        message = record.getMessage()
+        if breadcrumb:
+            _scope.current().add_breadcrumb(
+                message=message, category=record.name, level=_logging.level(record.levelno), type="log"
+            )
+        if send:
+            template = record.msg if isinstance(record.msg, str) and record.args else None
+            level = _logging.log_level(record.levelno)
+            client.capture_log(level, message, _logging.extra(record), template, record.name)
     except Exception as e:
-        _debug.debug(f"logging breadcrumb failed: {e!r}")
+        _debug.debug(f"handling a log record failed: {e!r}")
 
 
 def _at_exit() -> None:
