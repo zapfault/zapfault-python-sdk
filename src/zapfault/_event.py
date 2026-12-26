@@ -4,6 +4,8 @@ variables."""
 
 from __future__ import annotations
 
+import dataclasses
+import itertools
 import linecache
 import os
 import reprlib
@@ -20,7 +22,8 @@ MAX_REPR = 256
 MAX_VALUE = 8192
 CONTEXT_LINES = 5
 
-# A variable whose name contains one of these is sent as "[Filtered]".
+# A variable, dict key or dataclass field whose name contains one of these is
+# sent as "[Filtered]".
 SENSITIVE = (
     "password",
     "passwd",
@@ -44,8 +47,65 @@ SENSITIVE = (
 
 _STDLIB = os.path.dirname(os.__file__)
 _STDLIB_REAL = os.path.realpath(_STDLIB)
-_repr = reprlib.Repr()
+
+
+def _sensitive(name: str) -> bool:
+    lower = name.lower()
+    return any(s in lower for s in SENSITIVE)
+
+
+class _Repr(reprlib.Repr):
+    """reprlib that filters secret-looking keys of dicts and fields of
+    dataclasses. It reads only the first few entries, in insertion order and
+    without sorting, so a huge dict costs no more than a small one; any other
+    object, like a DataFrame, is shown by its own repr, cut short."""
+
+    def repr_dict(self, x: dict[Any, Any], level: int) -> str:
+        return self._entries(x, level, "{", "}")
+
+    def repr_instance(self, x: object, level: int) -> str:
+        if isinstance(x, dict):  # OrderedDict, defaultdict, …
+            return self._entries(x, level, type(x).__name__ + "({", "})")
+        if dataclasses.is_dataclass(x) and not isinstance(x, type):
+            return self._fields(x, level)
+        return super().repr_instance(x, level)
+
+    def _entries(self, x: dict[Any, Any], level: int, start: str, end: str) -> str:
+        if not x:
+            return start + end
+        if level <= 0:
+            return start + "..." + end
+        pieces = [
+            f"{self.repr1(k, level - 1)}: {self._value(k, v, level - 1)}"
+            for k, v in itertools.islice(x.items(), self.maxdict)
+        ]
+        if len(x) > self.maxdict:
+            pieces.append("...")
+        return start + ", ".join(pieces) + end
+
+    def _fields(self, x: Any, level: int) -> str:
+        name = type(x).__name__
+        if level <= 0:
+            return f"{name}(...)"
+        fields = [f for f in dataclasses.fields(x) if f.repr]
+        pieces = [
+            f"{f.name}={self._value(f.name, getattr(x, f.name, None), level - 1)}" for f in fields[: self.maxdict]
+        ]
+        if len(fields) > self.maxdict:
+            pieces.append("...")
+        return f"{name}({', '.join(pieces)})"
+
+    def _value(self, key: object, value: object, level: int) -> str:
+        if isinstance(key, str) and _sensitive(key):
+            return "[Filtered]"
+        return self.repr1(value, level)
+
+
+_repr = _Repr()
 _repr.maxstring = _repr.maxother = MAX_REPR
+# Past three levels nothing more fits in MAX_REPR; stopping there keeps the
+# work small for deeply nested values.
+_repr.maxlevel = 3
 
 
 def exception_values(error: BaseException, options: Options) -> list[ExceptionValue]:
@@ -159,8 +219,7 @@ def _vars(local_vars: Any) -> dict[str, str]:
             continue
         if len(out) == MAX_VARS:
             break
-        lower = name.lower()
-        out[name] = "[Filtered]" if any(s in lower for s in SENSITIVE) else _safe_repr(value)
+        out[name] = "[Filtered]" if _sensitive(name) else _safe_repr(value)
     return out
 
 

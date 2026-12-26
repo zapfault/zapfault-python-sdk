@@ -40,7 +40,9 @@ zapfault.capture_message("Payment provider is slow", level="warning")
 
 Each error comes with its stack trace: the source lines around each call and
 the local variables of your own code. A variable whose name looks secret
-(`password`, `token`, `api_key`, …) is sent as `[Filtered]`.
+(`password`, `token`, `api_key`, …) is sent as `[Filtered]`, and so is a key
+of a dict or a field of a dataclass with such a name, like `password` in
+`{"email": ..., "password": ...}`.
 
 Events are sent from a background thread, so capturing never waits on the
 network. The first error opens a connection, and errors that follow within
